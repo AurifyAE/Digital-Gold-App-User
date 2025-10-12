@@ -17,6 +17,7 @@ import WalletPage from './components/wallet/Wallet';
 import ViewSelectedScheme from './components/scheme/ViewSelectedScheme';
 import SchemesManager from './pages/Scheme';
 import Kyc from './components/kyc/Kyc';
+import Shop from './pages/Shop';
 
 const AppContent = () => {
   const { user, isLoading } = useAuth();
@@ -65,6 +66,7 @@ const AppContent = () => {
             <Route path="/aims/add" element={<AddAim onAimAdded={handleAimAdded} />} />
             <Route path="/wallet" element={<WalletPage />} />
             <Route path="/profile" element={<GetProfile />} />
+            <Route path="/shop" element={<Shop />} />
             <Route path="/profile/update" element={<UpdateProfile />} />
             <Route path="/profile/address" element={<AddAddress />} />
             <Route path="/kyc" element={<Kyc />} />

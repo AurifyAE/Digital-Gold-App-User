@@ -79,3 +79,7 @@ export const updateKyc = (formData) => {
         headers: { 'Content-Type': 'multipart/form-data' }
     });
 }
+
+export const getProducts = () => {
+    return axiosInstance.get('/products');
+}

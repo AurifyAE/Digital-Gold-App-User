@@ -62,15 +62,9 @@ const Kyc = () => {
                 setRejectionReason(response.data.data.reason || '');
                 // Preload existing image URLs into previews
                 setPreviews({
-                    emirates_id_front_img: response.data.data.emirates_id_front_img
-                        ? getAuthenticatedImageUrl(response.data.data.emirates_id_front_img)
-                        : null,
-                    emirates_id_back_img: response.data.data.emirates_id_back_img
-                        ? getAuthenticatedImageUrl(response.data.data.emirates_id_back_img)
-                        : null,
-                    visa_copy: response.data.data.visa_copy
-                        ? getAuthenticatedImageUrl(response.data.data.visa_copy)
-                        : null,
+                    emirates_id_front_img: response.data.data.emirates_id_front_img || null,
+                    emirates_id_back_img: response.data.data.emirates_id_back_img || null,
+                    visa_copy: response.data.data.visa_copy || null,
                 });
             } else {
                 setExistingKyc(null);
@@ -303,15 +297,9 @@ const Kyc = () => {
         // Preload existing images into previews
         if (existingKyc) {
             setPreviews({
-                emirates_id_front_img: existingKyc.emirates_id_front_img
-                    ? getAuthenticatedImageUrl(existingKyc.emirates_id_front_img)
-                    : null,
-                emirates_id_back_img: existingKyc.emirates_id_back_img
-                    ? getAuthenticatedImageUrl(existingKyc.emirates_id_back_img)
-                    : null,
-                visa_copy: existingKyc.visa_copy
-                    ? getAuthenticatedImageUrl(existingKyc.visa_copy)
-                    : null,
+                emirates_id_front_img: existingKyc.emirates_id_front_img || null,
+                emirates_id_back_img: existingKyc.emirates_id_back_img || null,
+                visa_copy: existingKyc.visa_copy || null,
             });
         }
     };
@@ -327,15 +315,9 @@ const Kyc = () => {
             });
             // Reset previews to existing images
             setPreviews({
-                emirates_id_front_img: existingKyc.emirates_id_front_img
-                    ? getAuthenticatedImageUrl(existingKyc.emirates_id_front_img)
-                    : null,
-                emirates_id_back_img: existingKyc.emirates_id_back_img
-                    ? getAuthenticatedImageUrl(existingKyc.emirates_id_back_img)
-                    : null,
-                visa_copy: existingKyc.visa_copy
-                    ? getAuthenticatedImageUrl(existingKyc.visa_copy)
-                    : null,
+                emirates_id_front_img: existingKyc.emirates_id_front_img || null,
+                emirates_id_back_img: existingKyc.emirates_id_back_img || null,
+                visa_copy: existingKyc.visa_copy || null,
             });
         }
         setFiles({ emirates_id_front_img: null, emirates_id_back_img: null, visa_copy: null });
@@ -406,22 +388,16 @@ const Kyc = () => {
         );
     };
 
-    const getAuthenticatedImageUrl = (fileName) => {
-        const baseUrl = 'http://localhost:8000';
-        const token = localStorage.getItem('token') || sessionStorage.getItem('token');
-        return `${baseUrl}/${fileName}${token ? `?token=${token}` : ''}`;
-    };
-
     const isAuthenticated = () => {
         const token = localStorage.getItem('token') || sessionStorage.getItem('token');
         return !!token;
     };
 
-    const openDocumentModal = (fileName, label) => {
+    const openDocumentModal = (fileUrl, label) => {
         setSelectedDocument({ 
-            fileName, 
+            fileName: fileUrl, 
             label, 
-            url: getAuthenticatedImageUrl(fileName) 
+            url: fileUrl 
         });
         setShowDocumentModal(true);
     };
@@ -431,43 +407,27 @@ const Kyc = () => {
         setShowDocumentModal(false);
     };
 
-    const DocumentPreview = ({ fileName, label }) => {
+    const DocumentPreview = ({ fileUrl, label }) => {
         const [imageError, setImageError] = useState(false);
         const [imageLoading, setImageLoading] = useState(true);
-        const documentUrl = getAuthenticatedImageUrl(fileName);
 
         useEffect(() => {
-            if (fileName) {
+            if (fileUrl) {
                 const img = new Image();
-                const token = localStorage.getItem('token') || sessionStorage.getItem('token');
-                if (token) {
-                    fetch(documentUrl, {
-                        headers: {
-                            'Authorization': `Bearer ${token}`
-                        }
-                    })
-                    .then(response => {
-                        if (response.ok) {
-                            return response.blob();
-                        }
-                        throw new Error('Failed to load image');
-                    })
-                    .then(blob => {
-                        const objectUrl = URL.createObjectURL(blob);
-                        img.src = objectUrl;
-                        setImageLoading(false);
-                    })
-                    .catch(error => {
-                        console.error('Error loading image:', error);
-                        setImageError(true);
-                        setImageLoading(false);
-                    });
-                } else {
+                img.onload = () => {
+                    setImageLoading(false);
+                    setImageError(false);
+                };
+                img.onerror = () => {
                     setImageError(true);
                     setImageLoading(false);
-                }
+                };
+                img.src = fileUrl;
+            } else {
+                setImageLoading(false);
+                setImageError(true);
             }
-        }, [fileName]);
+        }, [fileUrl]);
 
         return (
             <div className="border border-gray-200 rounded-lg overflow-hidden">
@@ -478,7 +438,7 @@ const Kyc = () => {
                             <span className="text-sm font-medium text-gray-700">{label}</span>
                         </div>
                         <button
-                            onClick={() => openDocumentModal(fileName, label)}
+                            onClick={() => openDocumentModal(fileUrl, label)}
                             className="flex items-center space-x-1 text-blue-600 hover:text-blue-700 text-sm"
                         >
                             <Eye className="w-4 h-4" />
@@ -495,17 +455,17 @@ const Kyc = () => {
                             </div>
                         </div>
                     ) : !imageError ? (
-                        <AuthenticatedImage
-                            fileName={fileName}
+                        <img
+                            src={fileUrl}
                             alt={label}
                             className="w-full h-24 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
-                            onClick={() => openDocumentModal(fileName, label)}
+                            onClick={() => openDocumentModal(fileUrl, label)}
                             onError={() => setImageError(true)}
                         />
                     ) : (
                         <div 
                             className="w-full h-24 bg-gray-100 rounded flex items-center justify-center cursor-pointer hover:bg-gray-200 transition-colors"
-                            onClick={() => openDocumentModal(fileName, label)}
+                            onClick={() => openDocumentModal(fileUrl, label)}
                         >
                             <div className="text-center">
                                 <FileText className="w-8 h-8 text-gray-400 mx-auto mb-1" />
@@ -515,81 +475,6 @@ const Kyc = () => {
                     )}
                 </div>
             </div>
-        );
-    };
-
-    const AuthenticatedImage = ({ fileName, alt, className, onClick, onError }) => {
-        const [imageSrc, setImageSrc] = useState('');
-        const [loading, setLoading] = useState(true);
-
-        useEffect(() => {
-            const loadImage = async () => {
-                try {
-                    const token = localStorage.getItem('token') || sessionStorage.getItem('token');
-                    const baseUrl = 'http://localhost:8000';
-                    const url = `${baseUrl}/${fileName}${token ? `?token=${token}` : ''}`;
-
-                    const response = await fetch(url, {
-                        headers: {
-                            'Authorization': `Bearer ${token}`
-                        }
-                    });
-
-                    if (response.ok) {
-                        const blob = await response.blob();
-                        const objectUrl = URL.createObjectURL(blob);
-                        setImageSrc(objectUrl);
-                    } else {
-                        throw new Error('Failed to load image');
-                    }
-                } catch (error) {
-                    console.error('Error loading image:', error);
-                    if (onError) onError();
-                } finally {
-                    setLoading(false);
-                }
-            };
-
-            if (fileName) {
-                loadImage();
-            }
-
-            return () => {
-                if (imageSrc && imageSrc.startsWith('blob:')) {
-                    URL.revokeObjectURL(imageSrc);
-                }
-            };
-        }, [fileName]);
-
-        if (loading) {
-            return (
-                <div className="w-full h-24 bg-gray-100 rounded flex items-center justify-center">
-                    <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin"></div>
-                </div>
-            );
-        }
-
-        if (!imageSrc) {
-            return (
-                <div 
-                    className="w-full h-24 bg-gray-100 rounded flex items-center justify-center cursor-pointer hover:bg-gray-200 transition-colors"
-                    onClick={onClick}
-                >
-                    <div className="text-center">
-                        <FileText className="w-8 h-8 text-gray-400 mx-auto mb-1" />
-                        <p className="text-xs text-gray-500">Image unavailable</p>
-                    </div>
-                </div>
-            );
-        }
-
-        return (
-            <img
-                src={imageSrc}
-                alt={alt}
-                className={className}
-                onClick={onClick}
-            />
         );
     };
 
@@ -609,12 +494,13 @@ const Kyc = () => {
                         </button>
                     </div>
                     <div className="p-4 max-h-[70vh] overflow-auto">
-                        <AuthenticatedImage
-                            fileName={selectedDocument.fileName}
+                        <img
+                            src={selectedDocument.url}
                             alt={selectedDocument.label}
                             className="w-full h-auto max-w-full object-contain"
-                            onError={() => {
+                            onError={(e) => {
                                 console.log('Failed to load image in modal');
+                                e.target.style.display = 'none';
                             }}
                         />
                         <div className="hidden text-center py-8" id="modal-error-fallback">
@@ -759,17 +645,17 @@ const Kyc = () => {
                                 <div className="space-y-4">
                                     {existingKyc.emirates_id_front_img && (
                                         <DocumentPreview
-                                            fileName={existingKyc.emirates_id_front_img}
+                                            fileUrl={existingKyc.emirates_id_front_img}
                                             label="Emirates ID (Front)" />
                                     )}
                                     {existingKyc.emirates_id_back_img && (
                                         <DocumentPreview
-                                            fileName={existingKyc.emirates_id_back_img}
+                                            fileUrl={existingKyc.emirates_id_back_img}
                                             label="Emirates ID (Back)" />
                                     )}
                                     {existingKyc.visa_copy && (
                                         <DocumentPreview
-                                            fileName={existingKyc.visa_copy}
+                                            fileUrl={existingKyc.visa_copy}
                                             label="Visa Copy" />
                                     )}
                                 </div>
