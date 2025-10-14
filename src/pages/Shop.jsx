@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Search, ShoppingCart, Heart, Star, Filter, Grid, List, Loader2 } from 'lucide-react';
 import { getProducts } from '../api/api';
 import useMarketData from '../components/MarketData';
+import DirhamIcon from '../assets/images/Dirham_Greeen.png'
 
 export default function Shop() {
   const [viewMode, setViewMode] = useState('grid');
@@ -199,9 +200,10 @@ export default function Shop() {
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex items-center">
+                    <img src={DirhamIcon} className='w-3 h-3 mr-1'/>
                     <p className="text-sm font-bold text-green-600">
-                      {calculatePrice(product) ? `₹${calculatePrice(product)}` : 'N/A'}
+                      {calculatePrice(product) ? `${calculatePrice(product)}` : 'N/A'}
                     </p>
                   </div>
                   <button
