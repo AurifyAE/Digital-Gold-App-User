@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Search, ShoppingCart, Heart, Star, Filter, Grid, List, Loader2 } from 'lucide-react';
 import { getProducts } from '../api/api';
+import useMarketData from '../components/MarketData';
 
 export default function Shop() {
   const [viewMode, setViewMode] = useState('grid');
@@ -12,6 +13,8 @@ export default function Shop() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const { marketData } = useMarketData();
+
   useEffect(() => {
     fetchProducts();
   }, []);
@@ -21,10 +24,10 @@ export default function Shop() {
       setLoading(true);
       setError(null);
       const response = await getProducts();
-      
+
       if (!response.success && response.data) {
         setProducts(response.data.data);
-        
+
         const uniqueCategories = ['All', ...new Set(response.data.data.map(p => p.category_id?.name).filter(Boolean))];
         setCategories(uniqueCategories);
       }
@@ -37,16 +40,35 @@ export default function Shop() {
   };
 
   const toggleFavorite = (id) => {
-    setFavorites(prev => 
+    setFavorites(prev =>
       prev.includes(id) ? prev.filter(fav => fav !== id) : [...prev, id]
     );
+  };
+
+  const calculatePurityPower = (purityInput) => {
+    if (!purityInput || isNaN(purityInput)) return 1;
+    return purityInput / Math.pow(10, purityInput.toString().length);
+  };
+
+  const calculatePrice = (product) => {
+    if (!marketData?.bid) return null;
+    
+    const weight = parseFloat(product.gold_weight_grams) || 0;
+    const purity = parseFloat(product.metal_purity) || 0;
+    const bid = marketData.bid || 0;
+    
+    // Formula: bid / 31.103 * 3.674 * weight * purity
+    const bidToPerGramUSD = (bid / 31.103);
+    const perGramAED = bidToPerGramUSD * 3.674;
+    const price = perGramAED * weight * calculatePurityPower(purity);
+    return price.toFixed(2);
   };
 
   const filteredProducts = products.filter(product => {
     const categoryName = product.category_id?.name || '';
     const matchesCategory = selectedCategory === 'all' || categoryName === selectedCategory;
     const matchesSearch = product.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          product.description?.toLowerCase().includes(searchTerm.toLowerCase());
+      product.description?.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesCategory && matchesSearch;
   });
 
@@ -67,7 +89,7 @@ export default function Shop() {
         <div className="text-center">
           <div className="text-5xl mb-3">⚠️</div>
           <h3 className="text-lg font-semibold text-gray-700 mb-2">{error}</h3>
-          <button 
+          <button
             onClick={fetchProducts}
             className="mt-3 px-5 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition"
           >
@@ -100,11 +122,10 @@ export default function Shop() {
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat === 'All' ? 'all' : cat)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition ${
-                    (selectedCategory === 'all' && cat === 'All') || selectedCategory === cat
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition ${(selectedCategory === 'all' && cat === 'All') || selectedCategory === cat
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                  }`}
+                    }`}
                 >
                   {cat}
                 </button>
@@ -129,20 +150,19 @@ export default function Shop() {
         </div>
 
         {/* Products Grid/List */}
-        <div className={viewMode === 'grid' 
-          ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' 
+        <div className={viewMode === 'grid'
+          ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3'
           : 'space-y-3'
         }>
           {filteredProducts.map(product => (
             <div
               key={product._id}
-              className={`bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200 overflow-hidden group border border-gray-100 ${
-                viewMode === 'list' ? 'flex' : ''
-              }`}
+              className={`bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200 overflow-hidden group border border-gray-100 ${viewMode === 'list' ? 'flex' : ''
+                }`}
             >
               <div className={`relative ${viewMode === 'list' ? 'w-32 h-32' : 'h-40'} bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center overflow-hidden`}>
-                <img 
-                  src={product.image} 
+                <img
+                  src={product.image}
                   alt={product.title}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                   onError={(e) => {
@@ -178,29 +198,29 @@ export default function Shop() {
                   </span>
                 </div>
 
-                <h3 className="text-sm font-semibold text-gray-900 mb-0.5 line-clamp-1">{product.title}</h3>
-                <p className="text-xs text-gray-500 mb-2 line-clamp-1">{product.description}</p>
-                <p className="text-[10px] text-gray-600 mb-2">
-                  <span className="font-medium">Weight:</span> {product.gold_weight_grams}g | 
-                  <span className="font-medium ml-1">Finish:</span> {product.finish}
-                </p>
-
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[10px] text-gray-500">Category</p>
-                    <p className="text-xs font-semibold text-indigo-600 truncate">{product.category_id?.name || 'N/A'}</p>
+                    <p className="text-sm font-bold text-green-600">
+                      {calculatePrice(product) ? `₹${calculatePrice(product)}` : 'N/A'}
+                    </p>
                   </div>
                   <button
                     disabled={!product.is_active}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition hover:scale-105 whitespace-nowrap ${
-                      product.is_active
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition hover:scale-105 whitespace-nowrap ${product.is_active
                         ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
                         : 'bg-gray-200 text-gray-500 cursor-not-allowed'
-                    }`}
+                      }`}
                   >
                     Add
                   </button>
                 </div>
+
+                <h3 className="text-sm font-semibold text-gray-900 mb-0.5 line-clamp-1">{product.title}</h3>
+                <p className="text-xs text-gray-500 mb-2 line-clamp-1">{product.description}</p>
+                <p className="text-[10px] text-gray-600 mb-2">
+                  <span className="font-medium">Weight:</span> {product.gold_weight_grams}g |
+                  <span className="font-medium ml-1">Finish:</span> {product.finish}
+                </p>
               </div>
             </div>
           ))}
