@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { User, Edit, MapPin, Mail, Phone, Calendar, Award, Settings, Plus, Save, X, CheckCircle, AlertCircle, CreditCard } from 'lucide-react';
+import { User, Edit, MapPin, Mail, Phone, Calendar, Award, Settings, Plus, Save, X, AlertCircle } from 'lucide-react';
 import { getProfile, addAddress, updateAddress, updateProfile } from '../../api/api';
 
 const GetProfile = () => {
@@ -19,6 +19,8 @@ const GetProfile = () => {
         country: '',
         postal_code: ''
     });
+    const [toast, setToast] = useState({ show: false, message: '' });
+
     const [profileFormData, setProfileFormData] = useState({
         first_name: '',
         last_name: '',
@@ -31,6 +33,86 @@ const GetProfile = () => {
     useEffect(() => {
         fetchProfile();
     }, [user]);
+
+    useEffect(() => {
+        if (toast.show) {
+            const timer = setTimeout(() => {
+                setToast({ show: false, message: '' });
+            }, 4000); // Toast disappears after 4 seconds
+            return () => clearTimeout(timer);
+        }
+    }, [toast.show]);
+
+    const showToast = (message) => {
+        setToast({ show: true, message });
+    };
+
+    const closeToast = () => {
+        setToast({ show: false, message: '' });
+    };
+
+    const validateAddressForm = () => {
+        const postalCodeRegex = /^[0-9]{5,10}$/;
+        const textRegex = /^[a-zA-Z\s,.-]+$/;
+        const countryRegex = /^[a-zA-Z\s]+$/;
+
+        // Check each field and return the first error found
+        if (!formData.street.trim()) {
+            showToast('Street address is required');
+            return false;
+        }
+        if (!textRegex.test(formData.street)) {
+            showToast('Street address can only contain letters, spaces, commas, periods, and hyphens');
+            return false;
+        }
+
+        if (!formData.city.trim()) {
+            showToast('City is required');
+            return false;
+        }
+        if (!textRegex.test(formData.city)) {
+            showToast('City can only contain letters, spaces, commas, periods, and hyphens');
+            return false;
+        }
+
+        if (!formData.district.trim()) {
+            showToast('District is required');
+            return false;
+        }
+        if (!textRegex.test(formData.district)) {
+            showToast('District can only contain letters, spaces, commas, periods, and hyphens');
+            return false;
+        }
+
+        if (!formData.state.trim()) {
+            showToast('State is required');
+            return false;
+        }
+        if (!textRegex.test(formData.state)) {
+            showToast('State can only contain letters, spaces, commas, periods, and hyphens');
+            return false;
+        }
+
+        if (!formData.country.trim()) {
+            showToast('Country is required');
+            return false;
+        }
+        if (!countryRegex.test(formData.country)) {
+            showToast('Country can only contain letters and spaces');
+            return false;
+        }
+
+        if (!formData.postal_code.trim()) {
+            showToast('Postal code is required');
+            return false;
+        }
+        if (!postalCodeRegex.test(formData.postal_code)) {
+            showToast('Postal code must be 5-10 digits');
+            return false;
+        }
+
+        return true;
+    };
 
     const calculateProfileCompletion = (profileData) => {
         const completionItems = [
@@ -176,6 +258,8 @@ const GetProfile = () => {
 
     const handleSubmitAddress = async (e) => {
         e.preventDefault();
+        if (!validateAddressForm()) return;
+
         try {
             if (isEditMode) {
                 await updateAddress({
@@ -190,6 +274,7 @@ const GetProfile = () => {
             setShowAddressForm(false);
         } catch (error) {
             console.error('Error saving address:', error);
+            showToast('Failed to save address. Please try again.');
         }
     };
 
@@ -258,8 +343,19 @@ const GetProfile = () => {
     });
 
     return (
-        <div className="space-y-4 sm:space-y-6 lg:space-y-8 p-2 sm:p-4">
-            {/* Existing Profile Header */}
+        <div className="space-y-4 sm:space-y-6 lg:space-y-8 p-2 sm:p-4 relative">
+            {/* Toast Notification */}
+            {toast.show && (
+                <div className="fixed top-4 right-4 z-50 bg-red-500 text-white px-4 py-3 rounded-lg shadow-xl flex items-center space-x-2 max-w-sm animate-[slideIn_0.3s_ease-out]">
+                    <AlertCircle size={18} />
+                    <span className="text-sm flex-1">{toast.message}</span>
+                    <button onClick={closeToast} className="hover:bg-red-600 rounded-full p-1">
+                        <X size={16} />
+                    </button>
+                </div>
+            )}
+
+            {/* Profile Header */}
             <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl p-4 sm:p-6 lg:p-8 text-white">
                 <div className="flex flex-col md:flex-row items-center md:items-start space-y-4 md:space-y-0 md:space-x-6">
                     <div className="relative flex-shrink-0">
@@ -307,15 +403,12 @@ const GetProfile = () => {
                             style={{ width: `${profileCompletion.percentage}%` }}
                         ></div>
                     </div>
-                    
-                    {/* Completion Tasks */}
                     <div className="space-y-2">
                         <p className="text-xs text-gray-600 mb-2">Complete these to reach 100%:</p>
                         {profileCompletion.items.map((item, index) => (
                             !item.completed && (
                                 <div key={index} className="flex items-center justify-between text-xs">
                                     <span className="text-gray-700">• {item.name}</span>
-                                    {/* <span className="text-gray-500">{item.weight}%</span> */}
                                 </div>
                             )
                         ))}
@@ -577,14 +670,6 @@ const GetProfile = () => {
                 {!showAddressForm ? (
                     address ? (
                         <div className="p-3 sm:p-4 border-2 rounded-lg border-indigo-200 bg-indigo-50">
-                            {/* <div className="flex items-start justify-between mb-2">
-                                <div>
-                                    <h4 className="font-semibold text-gray-900">Home Address</h4>
-                                    <span className="inline-block px-2 py-1 bg-indigo-100 text-indigo-800 text-xs font-medium rounded-full mt-1">
-                                        Primary
-                                    </span>
-                                </div>
-                            </div> */}
                             <div className="text-sm text-gray-700 space-y-1">
                                 <p>{address.street}</p>
                                 <p>{address.city}, {address.district}, {address.state}, {address.country}</p>
@@ -681,28 +766,29 @@ const GetProfile = () => {
                                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"
                                 placeholder="Postal Code"
                                 required
+                                pattern="[0-9]{5,10}"
                             />
                         </div>
                         <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3 pt-2">
                             <button
                                 type="submit"
-                                className="w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors duration-200 font-medium text-sm"
+                                className="w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors duration-200 font-medium text-sm flex items-center justify-center space-x-2"
                             >
-                                {isEditMode ? 'Update Address' : 'Add Address'}
+                                <Save size={14} />
+                                <span>{isEditMode ? 'Update Address' : 'Add Address'}</span>
                             </button>
                             <button
                                 type="button"
                                 onClick={handleCancel}
-                                className="w-full sm:w-auto bg-gray-200 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-300 transition-colors duration-200 font-medium text-sm"
+                                className="w-full sm:w-auto bg-gray-200 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-300 transition-colors duration-200 font-medium text-sm flex items-center justify-center space-x-2"
                             >
-                                Cancel
+                                <X size={14} />
+                                <span>Cancel</span>
                             </button>
                         </div>
                     </form>
                 )}
             </div>
-
-
         </div>
     );
 };
