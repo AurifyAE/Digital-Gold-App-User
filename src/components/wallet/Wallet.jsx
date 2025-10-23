@@ -7,6 +7,8 @@ import DirhamRedIcon from '../../assets/images/Dirham_Red.png';
 import DirhamGreenIcon from '../../assets/images/Dirham_Greeen.png';
 import DirhamBlackIcon from '../../assets/images/Dirham_Black.png';
 import DirhamWhiteIcon from '../../assets/images/Dirham_White.png';
+import { loadStripe } from "@stripe/stripe-js";
+import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
 
 const WalletPage = () => {
     const { user } = useAuth();
@@ -19,6 +21,12 @@ const WalletPage = () => {
     const [depositSuccess, setDepositSuccess] = useState(false);
     const [depositError, setDepositError] = useState('');
     const [transactions, setTransactions] = useState([]);
+    const [clientSecret, setClientSecret] = useState("");
+
+    const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
+
+    const stripe = useStripe();
+    const elements = useElements();
 
     const {
         fullName,
@@ -53,7 +61,7 @@ const WalletPage = () => {
 
                     // Combine wallet, scheme, and AIM payment histories
                     const walletPayments = data[0]?.wallet[0]?.paymentHistory || [];
-                    const schemePayments = data[0]?.selectedSchemes?.flatMap(scheme => 
+                    const schemePayments = data[0]?.selectedSchemes?.flatMap(scheme =>
                         scheme.paymentHistory.map(payment => ({
                             ...payment,
                             schemeName: scheme.schemeDetails.name
@@ -113,21 +121,26 @@ const WalletPage = () => {
             setDepositError('Please enter a valid amount');
             return;
         }
-        if (!transactionId.trim()) {
-            setDepositError('Please enter a transaction ID');
-            return;
-        }
+        // if (!transactionId.trim()) {
+        //     setDepositError('Please enter a transaction ID');
+        //     return;
+        // }
 
         setIsDepositing(true);
         setDepositError('');
 
         try {
             const depositData = {
-                transaction_id: transactionId.trim(),
+                // transaction_id: transactionId.trim(),
                 amount: parseFloat(depositAmount)
             };
 
-            await depositToWallet(depositData);
+            const res = await depositToWallet(depositData);
+
+            setClientSecret(res.data.data.clientSecret);
+            setShowDepositModal(false);
+
+            console.log("clientSecret", res.data.data.clientSecret);
 
             // Add the new deposit to the transaction list with 'requested' status
             const newTransaction = {
@@ -137,24 +150,24 @@ const WalletPage = () => {
                 date: new Date().toISOString(),
                 description: 'Wallet Deposit',
                 status: 'requested',
-                transactionId: transactionId.trim()
+                // transactionId: transactionId.trim()
             };
 
             setTransactions(prev => [newTransaction, ...prev].sort((a, b) => new Date(b.date) - new Date(a.date)));
 
-            setDepositSuccess(true);
-            setDepositAmount('');
+            // setDepositSuccess(true);
+            // setDepositAmount('');
             setTransactionId('');
 
-            setTimeout(() => {
-                setDepositSuccess(false);
-                setShowDepositModal(false);
-            }, 3000);
+            // setTimeout(() => {
+            //     setDepositSuccess(false);
+            //     setShowDepositModal(false);
+            // }, 3000);
 
             // Refresh transaction history after deposit
             const response = await transactionHistory();
             if (!response.success) {
-                const {data} = response.data;
+                const { data } = response.data;
                 const walletInfo = data[0]?.wallet[0] || {};
                 setWalletData(prev => ({
                     ...prev,
@@ -165,7 +178,7 @@ const WalletPage = () => {
                 }));
 
                 const walletPayments = data[0]?.wallet[0]?.paymentHistory || [];
-                const schemePayments = data[0]?.selectedSchemes?.flatMap(scheme => 
+                const schemePayments = data[0]?.selectedSchemes?.flatMap(scheme =>
                     scheme.paymentHistory.map(payment => ({
                         ...payment,
                         schemeName: scheme.schemeDetails.name
@@ -212,6 +225,31 @@ const WalletPage = () => {
             setIsDepositing(false);
         }
     };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        if (!stripe || !elements) {
+            console.log("Stripe.js has not loaded yet.");
+            return;
+        }
+
+        await stripe.confirmPayment({
+            elements,
+            confirmParams: {
+                // return_url: `${import.meta.env.VITE_BASE_URL}/payment-success`,
+            },
+        })
+            .then((res) => {
+                if (res.error) {
+                    console.log("Error", res.error);
+                }
+        })
+
+        // console.log("Stripe result", result);
+
+        // if (result.error) alert(result.error.message);
+    }
 
     const handleModalClose = () => {
         setShowDepositModal(false);
@@ -301,6 +339,51 @@ const WalletPage = () => {
                     </div>
                 </div>
 
+                {
+                    clientSecret && (
+                        <Elements
+                            stripe={stripePromise}
+                            options={{
+                                clientSecret,
+                                appearance: {
+                                    theme: "flat",
+                                    variables: {
+                                        colorPrimary: "#0056b3",
+                                        colorPrimaryText: "#ffffff",
+                                        colorBackground: "#f8f9fa",
+                                        colorText: "#212529",
+                                        fontFamily: "Inter, system-ui, sans-serif",
+                                        borderRadius: "8px",
+                                    },
+                                },
+                            }}
+                        >
+                            <form
+                                onSubmit={handleSubmit}
+                                className="p-6 bg-white shadow-md rounded-lg space-y-6"
+                            >
+                                <h3 className="text-lg font-semibold text-gray-700">
+                                    Total Payable: <span className="text-green-600">{depositAmount} AED</span>
+                                </h3>
+
+                                <div className="border p-3 rounded-md bg-gray-50">
+                                    <PaymentElement />
+                                </div>
+
+                                <div className="flex justify-center">
+                                    <button
+                                        type="submit"
+                                        disabled={!stripe}
+                                        className="mt-6 w-full sm:w-1/2 bg-gradient-to-r from-green-500 to-green-700 text-white py-3 rounded-md text-lg font-medium hover:shadow-lg hover:scale-[1.02] transition-all duration-200 disabled:opacity-50"
+                                    >
+                                        {`Pay ${depositAmount} AED`}
+                                    </button>
+                                </div>
+                            </form>
+                        </Elements>
+                    )
+                }
+
                 {/* Quick Stats */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
                     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
@@ -361,9 +444,8 @@ const WalletPage = () => {
                             {transactions.map((transaction) => (
                                 <div key={transaction.id} className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
                                     <div className="flex items-center space-x-4">
-                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                                            transaction.type === 'deposit' ? 'bg-green-100' : 'bg-red-100'
-                                        }`}>
+                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${transaction.type === 'deposit' ? 'bg-green-100' : 'bg-red-100'
+                                            }`}>
                                             {transaction.type === 'deposit' ? (
                                                 <ArrowUpRight className="text-green-600" size={20} />
                                             ) : (
@@ -377,9 +459,8 @@ const WalletPage = () => {
                                         </div>
                                     </div>
                                     <div className="text-right">
-                                        <p className={`flex font-semibold ${
-                                            transaction.type === 'deposit' ? 'text-green-600' : 'text-red-600'
-                                        }`}>
+                                        <p className={`flex font-semibold ${transaction.type === 'deposit' ? 'text-green-600' : 'text-red-600'
+                                            }`}>
                                             {transaction.type === 'deposit' ? '+' : '-'}{formatPrice(transaction.amount, 0.8, transaction.type === 'deposit' ? 'green' : 'red')}
                                         </p>
                                         <p className="text-xs text-gray-500 capitalize">{transaction.status}</p>
@@ -451,7 +532,7 @@ const WalletPage = () => {
                                     </div>
                                 </div>
 
-                                <div className="mb-4">
+                                {/* <div className="mb-4">
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
                                         Transaction ID
                                     </label>
@@ -463,7 +544,7 @@ const WalletPage = () => {
                                         className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                                         disabled={isDepositing}
                                     />
-                                </div>
+                                </div> */}
 
                                 {depositError && (
                                     <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center space-x-2">
