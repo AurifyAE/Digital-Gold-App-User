@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { depositToWallet, transactionHistory } from '../../api/api';
+import { depositToWallet, transactionHistory, paymentSuccess } from '../../api/api';
 import { Wallet, Plus, CreditCard, ArrowUpRight, ArrowDownLeft, X, Check, AlertCircle } from 'lucide-react';
 import { useUser } from '../../context/UserContext';
 import DirhamRedIcon from '../../assets/images/Dirham_Red.png';
@@ -9,6 +9,79 @@ import DirhamBlackIcon from '../../assets/images/Dirham_Black.png';
 import DirhamWhiteIcon from '../../assets/images/Dirham_White.png';
 import { loadStripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
+
+const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
+
+// Checkout Form Component (must be inside Elements)
+const CheckoutForm = ({ amount, onSuccess, onError }) => {
+    const stripe = useStripe();
+    const elements = useElements();
+    const [isProcessing, setIsProcessing] = useState(false);
+    const [message, setMessage] = useState("");
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        if (!stripe || !elements) {
+            setMessage("Stripe is still loading...");
+            return;
+        }
+
+        setIsProcessing(true);
+        setMessage("");
+
+        const { error, paymentIntent } = await stripe.confirmPayment({
+            elements,
+            confirmParams: {
+                return_url: `${window.location.origin}/wallet`, // Redirect back to wallet
+            },
+            redirect: "if_required",
+        });
+
+        if (error) {
+            setMessage(error.message || "Payment failed.");
+            onError(error.message);
+        } else if (paymentIntent && paymentIntent.status === "succeeded") {
+            const paymentData = {
+                payment_id: paymentIntent.id,
+                amount: paymentIntent.amount,
+            }
+
+            await paymentSuccess(paymentData);
+            setMessage("Payment successful!");
+            onSuccess();
+        }
+        setIsProcessing(false);
+    };
+
+    return (
+        <form onSubmit={handleSubmit} className="p-6 bg-white shadow-md rounded-lg space-y-6">
+            <h3 className="text-lg font-semibold text-gray-700">
+                Total Payable: <span className="text-green-600">{amount} AED</span>
+            </h3>
+
+            <div className="border p-3 rounded-md bg-gray-50">
+                <PaymentElement />
+            </div>
+
+            {message && (
+                <div className={`p-3 rounded-md text-sm ${message.includes("success") ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
+                    {message}
+                </div>
+            )}
+
+            <div className="flex justify-center">
+                <button
+                    type="submit"
+                    disabled={!stripe || isProcessing}
+                    className="mt-6 w-full sm:w-1/2 bg-gradient-to-r from-green-500 to-green-700 text-white py-3 rounded-md text-lg font-medium hover:shadow-lg hover:scale-[1.02] transition-all duration-200 disabled:opacity-50"
+                >
+                    {isProcessing ? "Processing..." : `Pay ${amount} AED`}
+                </button>
+            </div>
+        </form>
+    );
+};
 
 const WalletPage = () => {
     const { user } = useAuth();
@@ -22,11 +95,7 @@ const WalletPage = () => {
     const [depositError, setDepositError] = useState('');
     const [transactions, setTransactions] = useState([]);
     const [clientSecret, setClientSecret] = useState("");
-
-    const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
-
-    const stripe = useStripe();
-    const elements = useElements();
+    const [paymentInProgress, setPaymentInProgress] = useState(false);
 
     const {
         fullName,
@@ -42,12 +111,10 @@ const WalletPage = () => {
         const fetchData = async () => {
             setIsLoading(true);
             try {
-                // Fetch transaction history from API
                 const response = await transactionHistory();
                 if (!response.success) {
                     const { data } = response.data;
 
-                    // Set wallet data from API response
                     const walletInfo = data[0]?.wallet[0] || {};
                     const mockWalletData = {
                         userId: user?.id || '68b7e7882a5cc44cff26cae7',
@@ -59,7 +126,6 @@ const WalletPage = () => {
                     };
                     setWalletData(mockWalletData);
 
-                    // Combine wallet, scheme, and AIM payment histories
                     const walletPayments = data[0]?.wallet[0]?.paymentHistory || [];
                     const schemePayments = data[0]?.selectedSchemes?.flatMap(scheme =>
                         scheme.paymentHistory.map(payment => ({
@@ -69,7 +135,6 @@ const WalletPage = () => {
                     ) || [];
                     const aimPayments = data[0]?.aimPayments || [];
 
-                    // Combine and format transactions
                     const combinedTransactions = [
                         ...walletPayments.map(payment => ({
                             id: payment._id,
@@ -100,7 +165,6 @@ const WalletPage = () => {
                         }))
                     ];
 
-                    // Sort transactions by date (most recent first)
                     combinedTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
                     setTransactions(combinedTransactions);
                 } else {
@@ -121,50 +185,46 @@ const WalletPage = () => {
             setDepositError('Please enter a valid amount');
             return;
         }
-        // if (!transactionId.trim()) {
-        //     setDepositError('Please enter a transaction ID');
-        //     return;
-        // }
 
         setIsDepositing(true);
         setDepositError('');
 
         try {
             const depositData = {
-                // transaction_id: transactionId.trim(),
                 amount: parseFloat(depositAmount)
             };
 
             const res = await depositToWallet(depositData);
+            const newClientSecret = res.data.data.clientSecret;
 
-            setClientSecret(res.data.data.clientSecret);
+            setClientSecret(newClientSecret);
             setShowDepositModal(false);
+            setPaymentInProgress(true);
 
-            console.log("clientSecret", res.data.data.clientSecret);
-
-            // Add the new deposit to the transaction list with 'requested' status
             const newTransaction = {
-                id: `temp-${Date.now()}`, // Temporary ID until refreshed from API
+                id: `temp-${Date.now()}`,
                 type: 'deposit',
                 amount: parseFloat(depositAmount),
                 date: new Date().toISOString(),
                 description: 'Wallet Deposit',
-                status: 'requested',
-                // transactionId: transactionId.trim()
+                status: 'pending',
             };
 
             setTransactions(prev => [newTransaction, ...prev].sort((a, b) => new Date(b.date) - new Date(a.date)));
-
-            // setDepositSuccess(true);
-            // setDepositAmount('');
             setTransactionId('');
+        } catch (error) {
+            setDepositError(error.message || 'Failed to initiate payment. Please try again.');
+        } finally {
+            setIsDepositing(false);
+        }
+    };
 
-            // setTimeout(() => {
-            //     setDepositSuccess(false);
-            //     setShowDepositModal(false);
-            // }, 3000);
+    const handlePaymentSuccess = async () => {
+        setPaymentInProgress(false);
+        setDepositSuccess(true);
 
-            // Refresh transaction history after deposit
+        // Refresh wallet & transactions
+        try {
             const response = await transactionHistory();
             if (!response.success) {
                 const { data } = response.data;
@@ -220,36 +280,21 @@ const WalletPage = () => {
                 setTransactions(combinedTransactions);
             }
         } catch (error) {
-            setDepositError(error.message || 'Failed to deposit money. Please try again.');
-        } finally {
-            setIsDepositing(false);
+            console.error("Error refreshing data:", error);
         }
+
+        setTimeout(() => {
+            setClientSecret("");
+            setDepositAmount("");
+            setDepositSuccess(false);
+        }, 3000);
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-
-        if (!stripe || !elements) {
-            console.log("Stripe.js has not loaded yet.");
-            return;
-        }
-
-        await stripe.confirmPayment({
-            elements,
-            confirmParams: {
-                // return_url: `${import.meta.env.VITE_BASE_URL}/payment-success`,
-            },
-        })
-            .then((res) => {
-                if (res.error) {
-                    console.log("Error", res.error);
-                }
-        })
-
-        // console.log("Stripe result", result);
-
-        // if (result.error) alert(result.error.message);
-    }
+    const handlePaymentError = (errorMsg) => {
+        setPaymentInProgress(false);
+        setDepositError(errorMsg);
+        setTimeout(() => setDepositError(""), 5000);
+    };
 
     const handleModalClose = () => {
         setShowDepositModal(false);
@@ -331,6 +376,7 @@ const WalletPage = () => {
                             <button
                                 onClick={() => setShowDepositModal(true)}
                                 className="bg-white/20 backdrop-blur-sm text-white px-4 sm:px-6 py-2 sm:py-3 rounded-lg hover:bg-white/30 transition-colors duration-200 flex items-center space-x-2"
+                                disabled={paymentInProgress}
                             >
                                 <Plus size={20} />
                                 <span>Add Money</span>
@@ -339,50 +385,32 @@ const WalletPage = () => {
                     </div>
                 </div>
 
-                {
-                    clientSecret && (
-                        <Elements
-                            stripe={stripePromise}
-                            options={{
-                                clientSecret,
-                                appearance: {
-                                    theme: "flat",
-                                    variables: {
-                                        colorPrimary: "#0056b3",
-                                        colorPrimaryText: "#ffffff",
-                                        colorBackground: "#f8f9fa",
-                                        colorText: "#212529",
-                                        fontFamily: "Inter, system-ui, sans-serif",
-                                        borderRadius: "8px",
-                                    },
+                {/* Stripe Payment Form */}
+                {clientSecret && (
+                    <Elements
+                        stripe={stripePromise}
+                        options={{
+                            clientSecret,
+                            appearance: {
+                                theme: "flat",
+                                variables: {
+                                    colorPrimary: "#0056b3",
+                                    colorPrimaryText: "#ffffff",
+                                    colorBackground: "#f8f9fa",
+                                    colorText: "#212529",
+                                    fontFamily: "Inter, system-ui, sans-serif",
+                                    borderRadius: "8px",
                                 },
-                            }}
-                        >
-                            <form
-                                onSubmit={handleSubmit}
-                                className="p-6 bg-white shadow-md rounded-lg space-y-6"
-                            >
-                                <h3 className="text-lg font-semibold text-gray-700">
-                                    Total Payable: <span className="text-green-600">{depositAmount} AED</span>
-                                </h3>
-
-                                <div className="border p-3 rounded-md bg-gray-50">
-                                    <PaymentElement />
-                                </div>
-
-                                <div className="flex justify-center">
-                                    <button
-                                        type="submit"
-                                        disabled={!stripe}
-                                        className="mt-6 w-full sm:w-1/2 bg-gradient-to-r from-green-500 to-green-700 text-white py-3 rounded-md text-lg font-medium hover:shadow-lg hover:scale-[1.02] transition-all duration-200 disabled:opacity-50"
-                                    >
-                                        {`Pay ${depositAmount} AED`}
-                                    </button>
-                                </div>
-                            </form>
-                        </Elements>
-                    )
-                }
+                            },
+                        }}
+                    >
+                        <CheckoutForm
+                            amount={depositAmount}
+                            onSuccess={handlePaymentSuccess}
+                            onError={handlePaymentError}
+                        />
+                    </Elements>
+                )}
 
                 {/* Quick Stats */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
@@ -492,20 +520,16 @@ const WalletPage = () => {
                                 />
                             </div>
                             <h3 className="text-xl font-semibold text-gray-900">Add Money to Wallet</h3>
-                            <p className="text-gray-600 text-sm mt-1">Enter the amount and transaction ID</p>
+                            <p className="text-gray-600 text-sm mt-1">Enter the amount to proceed with payment</p>
                         </div>
 
                         {depositSuccess ? (
                             <div className="text-center">
                                 <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                                    <img
-                                        src={DirhamGreenIcon}
-                                        alt="AED"
-                                        style={{ width: '24px', height: '24px' }}
-                                    />
+                                    <Check className="text-green-600" size={28} />
                                 </div>
-                                <h4 className="text-lg font-semibold text-green-600 mb-2">Deposit Request Successful!</h4>
-                                <p className="text-gray-600">Amount will be added to your wallet once Admin accepts.</p>
+                                <h4 className="text-lg font-semibold text-green-600 mb-2">Payment Successful!</h4>
+                                <p className="text-gray-600">Your wallet has been credited.</p>
                             </div>
                         ) : (
                             <div>
@@ -532,20 +556,6 @@ const WalletPage = () => {
                                     </div>
                                 </div>
 
-                                {/* <div className="mb-4">
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Transaction ID
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={transactionId}
-                                        onChange={(e) => setTransactionId(e.target.value)}
-                                        placeholder="Enter transaction ID"
-                                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                                        disabled={isDepositing}
-                                    />
-                                </div> */}
-
                                 {depositError && (
                                     <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center space-x-2">
                                         <AlertCircle className="text-red-500" size={16} />
@@ -565,7 +575,7 @@ const WalletPage = () => {
                                     <button
                                         onClick={handleDepositSubmit}
                                         className="flex-1 bg-indigo-600 text-white px-4 py-3 rounded-lg hover:bg-indigo-700 transition-colors duration-200 flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                                        disabled={isDepositing}
+                                        disabled={isDepositing || !depositAmount || parseFloat(depositAmount) <= 0}
                                     >
                                         {isDepositing ? (
                                             <>
@@ -575,7 +585,7 @@ const WalletPage = () => {
                                         ) : (
                                             <>
                                                 <Plus size={16} />
-                                                <span>Add Money</span>
+                                                <span>Proceed to Pay</span>
                                             </>
                                         )}
                                     </button>
@@ -584,8 +594,9 @@ const WalletPage = () => {
                         )}
                     </div>
                 </div>
-            )}
-        </div>
+            )
+            }
+        </div >
     );
 };
 

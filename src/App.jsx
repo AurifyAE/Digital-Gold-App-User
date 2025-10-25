@@ -18,16 +18,12 @@ import ViewSelectedScheme from './components/scheme/ViewSelectedScheme';
 import SchemesManager from './pages/Scheme';
 import Kyc from './components/kyc/Kyc';
 import Shop from './pages/Shop';
-import { loadStripe } from "@stripe/stripe-js";
-import { Elements } from "@stripe/react-stripe-js";
 
 const AppContent = () => {
   const { user, isLoading } = useAuth();
   const [selectedScheme, setSelectedScheme] = useState(null);
   const [purchasedSchemes, setPurchasedSchemes] = useState([]);
   const [aims, setAims] = useState([]);
-
-  const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
 
   const handleSchemeSelect = (scheme) => {
     setSelectedScheme(scheme);
@@ -68,14 +64,7 @@ const AppContent = () => {
             <Route path="/schemes/selected/view" element={<ViewSelectedScheme />} />
             <Route path="/aims" element={<AimList aims={aims} />} />
             <Route path="/aims/add" element={<AddAim onAimAdded={handleAimAdded} />} />
-            <Route
-              path="/wallet"
-              element={
-                <Elements stripe={stripePromise}>
-                  <WalletPage />
-                </Elements>
-              }
-            />
+            <Route path="/wallet" element={<WalletPage />} />
             <Route path="/profile" element={<GetProfile />} />
             <Route path="/shop" element={<Shop />} />
             <Route path="/profile/update" element={<UpdateProfile />} />

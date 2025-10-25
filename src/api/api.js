@@ -83,3 +83,7 @@ export const updateKyc = (formData) => {
 export const getProducts = () => {
     return axiosInstance.get('/products');
 }
+
+export const paymentSuccess = (data) => {
+    return axiosInstance.post('/payment/success', data);
+}
